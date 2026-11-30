@@ -3,6 +3,7 @@ import ArrepentimientoForm from "./ArrepentimientoForm";
 export const metadata = {
   title: "Botón de arrepentimiento | Código Rojo",
   description: "Arrepentite de tu compra dentro de los 10 días de recibirla.",
+  alternates: { canonical: "/arrepentimiento" },
 };
 
 export default function ArrepentimientoPage() {

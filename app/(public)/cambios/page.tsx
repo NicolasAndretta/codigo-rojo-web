@@ -11,6 +11,7 @@ const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "";
 export const metadata = {
   title: "Cambios y devoluciones | Código Rojo",
   description: `Cambiá talle o prenda dentro de los ${PLAZO_CAMBIO_DIAS} días de recibir tu pedido.`,
+  alternates: { canonical: "/cambios" },
 };
 
 function Seccion({ titulo, children }: { titulo: string; children: React.ReactNode }) {

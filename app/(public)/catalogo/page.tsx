@@ -8,18 +8,68 @@ import { effectivePrice } from "@/lib/discounts/pricing";
 import { leerConfigPagos } from "@/lib/pagos/config";
 import { etiquetaTransferencia } from "@/lib/pagos/precios";
 import type { Category, ProductWithVariants } from "@/lib/types/database";
+import type { Metadata } from "next";
+import JsonLd from "@/components/seo/JsonLd";
+import { categoriasConPrendas, jsonLdMigas, jsonLdTienda, nombreDeCategoria } from "@/lib/seo";
 
 type SearchParams = {
   category?: string;
   size?: string;
 };
 
-export const metadata = {
-  title: "Catálogo | Código Rojo",
-  description:
-    "Remeras, buzos, jeans, joggins y conjuntos. Streetwear argentino con identidad, diseños limitados.",
-  alternates: { canonical: "/catalogo" },
-};
+type Supa = Awaited<ReturnType<typeof createClient>>;
+
+/** Las categorías con al menos una prenda activa (las vacías no se muestran). */
+async function leerCategorias(supabase: Supa) {
+  const [{ data: rawCategories }, { data: activos }] = await Promise.all([
+    supabase.from("categories").select("*").order("display_order"),
+    supabase.from("products").select("category_id").eq("is_active", true),
+  ]);
+  const todas = (rawCategories ?? []) as Category[];
+  const conPrendas = categoriasConPrendas(
+    todas,
+    ((activos ?? []) as { category_id: number | null }[]).map((p) => p.category_id)
+  );
+  return { todas, conPrendas };
+}
+
+const CIERRE = "Streetwear argentino de diseños limitados. Retiro en Haedo y Ramos Mejía, envíos a CABA y zona oeste.";
+
+// Cada categoría es su propia página para Google ("Body de mujer | Código Rojo"),
+// con su dirección como canónica. El filtro de talle no cambia la canónica.
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}): Promise<Metadata> {
+  const { category } = await searchParams;
+  const supabase = await createClient();
+  const { todas, conPrendas } = await leerCategorias(supabase);
+  const cat = category ? conPrendas.find((c) => c.slug === category) : undefined;
+
+  if (cat) {
+    const nombre = nombreDeCategoria(cat, todas);
+    return {
+      title: `${nombre} | Código Rojo`,
+      description: `${nombre} en Código Rojo. ${CIERRE}`,
+      alternates: { canonical: `/catalogo?category=${cat.slug}` },
+      openGraph: { title: `${nombre} | Código Rojo`, url: `/catalogo?category=${cat.slug}` },
+    };
+  }
+
+  // Qué vende hoy, leído de las categorías con prendas: no promete lo que no hay.
+  const tipos = [
+    ...new Set(conPrendas.filter((c) => c.parent_id != null).map((c) => c.name.trim().toLowerCase())),
+  ].slice(0, 5);
+  const lista = tipos.length > 1 ? `${tipos.slice(0, -1).join(", ")} y ${tipos[tipos.length - 1]}` : tipos[0];
+  return {
+    title: "Código Rojo | Streetwear y ropa urbana en zona oeste",
+    description: lista
+      ? `${lista.charAt(0).toUpperCase()}${lista.slice(1)}. ${CIERRE}`
+      : `Ropa urbana con identidad. ${CIERRE}`,
+    alternates: { canonical: "/catalogo" },
+  };
+}
 
 export default async function CatalogoPage({
   searchParams,
@@ -29,11 +79,8 @@ export default async function CatalogoPage({
   const { category, size } = await searchParams;
   const supabase = await createClient();
 
-  const { data: rawCategories } = await supabase
-    .from("categories")
-    .select("*")
-    .order("display_order");
-  const categories = (rawCategories ?? []) as Category[];
+  const { todas: categories, conPrendas } = await leerCategorias(supabase);
+  const catActiva = category ? categories.find((c) => c.slug === category) : undefined;
 
   // Obtener todos los productos activos con sus variantes y categoría
   let query = supabase
@@ -80,6 +127,16 @@ export default async function CatalogoPage({
 
   return (
     <div>
+      <JsonLd
+        data={
+          catActiva
+            ? jsonLdMigas([
+                { nombre: "Catálogo", ruta: "/catalogo" },
+                { nombre: nombreDeCategoria(catActiva, categories), ruta: `/catalogo?category=${catActiva.slug}` },
+              ])
+            : jsonLdTienda()
+        }
+      />
       {/* Hero */}
       <section className="relative overflow-hidden border-b border-neutral-800/80">
         {/* Resplandor rojo sutil para dar profundidad (estático, sin costo de animación) */}
@@ -108,7 +165,7 @@ export default async function CatalogoPage({
         {/* Filtros */}
         <div className="mb-8 flex flex-col gap-4 border-b border-neutral-800/60 pb-6 sm:flex-row sm:items-center sm:justify-between">
           <Suspense>
-            <CategoryPills categories={categories} />
+            <CategoryPills categories={conPrendas} />
           </Suspense>
           <Suspense>
             <SizeFilter />

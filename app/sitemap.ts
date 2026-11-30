@@ -1,7 +1,8 @@
 import type { MetadataRoute } from "next";
 import { createClient } from "@supabase/supabase-js";
-import type { Database } from "@/lib/types/database";
+import type { Category, Database } from "@/lib/types/database";
 import { SITE_URL } from "@/lib/site";
+import { categoriasConPrendas } from "@/lib/seo";
 
 // Se arma en cada pedido y no al compilar: así no depende de que la base
 // responda durante el build en Hostinger, y siempre tiene los productos del día.
@@ -22,11 +23,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       { auth: { persistSession: false, autoRefreshToken: false } }
     );
     const [{ data: categorias }, { data: productos }] = await Promise.all([
-      supabase.from("categories").select("slug"),
-      supabase.from("products").select("id, updated_at").eq("is_active", true),
+      supabase.from("categories").select("*"),
+      supabase.from("products").select("id, updated_at, category_id").eq("is_active", true),
     ]);
 
-    for (const c of categorias ?? []) {
+    // Solo las categorías con prendas: una página vacía no le sirve a nadie, y
+    // Google la toma como contenido pobre.
+    const conPrendas = categoriasConPrendas(
+      (categorias ?? []) as Category[],
+      (productos ?? []).map((p) => p.category_id)
+    );
+    for (const c of conPrendas) {
       paginas.push({ url: `${SITE_URL}/catalogo?category=${c.slug}`, changeFrequency: "weekly", priority: 0.7 });
     }
     for (const p of productos ?? []) {

@@ -37,7 +37,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html
-      lang="es"
+      lang="es-AR"
       className={`${inter.variable} ${bebasNeue.variable} h-full`}
     >
       <body className="min-h-full flex flex-col bg-neutral-950 text-neutral-50 antialiased">
