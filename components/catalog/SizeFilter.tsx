@@ -9,10 +9,12 @@ export default function SizeFilter() {
   const searchParams = useSearchParams();
   const activeSize = searchParams.get("size");
   const activeCategory = searchParams.get("category");
+  const busqueda = searchParams.get("q");
 
   function buildUrl(size: string) {
     const params = new URLSearchParams();
     if (activeCategory) params.set("category", activeCategory);
+    if (busqueda) params.set("q", busqueda);
     // Toggle: si ya está activo ese talle, lo quita
     if (size !== activeSize) params.set("size", size);
     const qs = params.toString();

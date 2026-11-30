@@ -12,9 +12,14 @@ import type { Metadata } from "next";
 import JsonLd from "@/components/seo/JsonLd";
 import { categoriasConPrendas, jsonLdMigas, jsonLdTienda, nombreDeCategoria } from "@/lib/seo";
 
+import BuscarPrendas from "@/components/catalog/BuscarPrendas";
+import { coincide, palabrasDeBusqueda } from "@/lib/catalogo/buscar";
+import Link from "next/link";
+
 type SearchParams = {
   category?: string;
   size?: string;
+  q?: string;
 };
 
 type Supa = Awaited<ReturnType<typeof createClient>>;
@@ -76,8 +81,10 @@ export default async function CatalogoPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const { category, size } = await searchParams;
+  const { category, size, q } = await searchParams;
   const supabase = await createClient();
+  const palabras = palabrasDeBusqueda(q);
+  const buscado = q?.trim().slice(0, 60) ?? "";
 
   const { todas: categories, conPrendas } = await leerCategorias(supabase);
   const catActiva = category ? categories.find((c) => c.slug === category) : undefined;
@@ -109,6 +116,17 @@ export default async function CatalogoPage({
     products = products.filter((p) =>
       p.variants.some((v) => v.size === size && v.stock > 0)
     );
+  }
+
+  // La lupa: nombre, categoría (y su madre) y descripción.
+  if (palabras.length > 0) {
+    products = products.filter((p) => {
+      const madre = categories.find((c) => c.id === p.category?.parent_id);
+      return coincide(
+        [p.name, p.category?.name, madre?.name, p.description].filter(Boolean).join(" "),
+        palabras
+      );
+    });
   }
 
   // Precios con descuento (producto/categoría) para cada producto
@@ -163,28 +181,48 @@ export default async function CatalogoPage({
 
       <div className="mx-auto max-w-7xl px-4 py-10">
         {/* Filtros */}
-        <div className="mb-8 flex flex-col gap-4 border-b border-neutral-800/60 pb-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mb-8 flex flex-col gap-4 border-b border-neutral-800/60 pb-6">
           <Suspense>
-            <CategoryPills categories={conPrendas} />
+            <BuscarPrendas />
           </Suspense>
-          <Suspense>
-            <SizeFilter />
-          </Suspense>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <Suspense>
+              <CategoryPills categories={conPrendas} />
+            </Suspense>
+            <Suspense>
+              <SizeFilter />
+            </Suspense>
+          </div>
         </div>
 
-        <p className="mb-6 text-xs font-medium uppercase tracking-widest text-neutral-500">
+        <p className="mb-6 text-xs font-medium uppercase tracking-widest text-neutral-500" aria-live="polite">
           {products.length} {products.length === 1 ? "producto" : "productos"}
+          {buscado && (
+            <span className="normal-case tracking-normal">
+              {" "}para «<span className="text-neutral-300">{buscado}</span>»
+            </span>
+          )}
         </p>
 
         {/* Grid */}
         {products.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-4 py-24">
+          <div className="flex flex-col items-center justify-center gap-4 py-24 text-center">
             <p className="font-display text-4xl tracking-widest text-neutral-700">
               SIN RESULTADOS
             </p>
             <p className="text-sm text-neutral-500">
-              Probá con otro talle o categoría.
+              {buscado
+                ? "No encontramos esa prenda. Probá con otra palabra, o escribinos por WhatsApp."
+                : "Probá con otro talle o categoría."}
             </p>
+            {(buscado || size || category) && (
+              <Link
+                href="/catalogo"
+                className="text-sm font-semibold text-red-500 underline underline-offset-4 transition-colors hover:text-red-400"
+              >
+                Ver todo el catálogo
+              </Link>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">

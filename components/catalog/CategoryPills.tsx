@@ -12,11 +12,13 @@ export default function CategoryPills({ categories }: Props) {
   const searchParams = useSearchParams();
   const activeCategory = searchParams.get("category") ?? "todos";
   const activeSize = searchParams.get("size");
+  const busqueda = searchParams.get("q");
 
   function buildUrl(categorySlug: string) {
     const params = new URLSearchParams();
     if (categorySlug !== "todos") params.set("category", categorySlug);
     if (activeSize) params.set("size", activeSize);
+    if (busqueda) params.set("q", busqueda);
     const qs = params.toString();
     return `/catalogo${qs ? `?${qs}` : ""}`;
   }

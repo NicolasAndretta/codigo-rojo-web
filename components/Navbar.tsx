@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
+import { Search } from "lucide-react";
 import CartButton from "./CartButton";
 import AccountMenu from "./AccountMenu";
 
@@ -48,6 +49,13 @@ export default function Navbar({ user }: Props) {
 
         {/* Acciones */}
         <div className="flex items-center gap-4">
+          <Link
+            href="/catalogo#buscar"
+            aria-label="Buscar prenda"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-neutral-300 transition-colors hover:text-neutral-50"
+          >
+            <Search size={22} />
+          </Link>
           <CartButton />
           {/* El login es solo para administración: no se ofrece al comprador.
               Si hay sesión admin activa, mostramos el acceso al panel. */}
