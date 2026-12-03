@@ -7,8 +7,11 @@ import type { ProductSize, OrderStatus } from "@/lib/types/database";
 import { cancelarPedidoReservado, confirmarTransferencia } from "@/lib/admin/cobros";
 import { pedidosDeProducto } from "@/lib/admin/productos";
 import { fallo, falloDeBase } from "@/lib/admin/resultado";
+import { FAMILIAS } from "@/lib/tienda/talles";
 
-const ALL_SIZES: ProductSize[] = ["XS", "S", "M", "L", "XL", "XXL"];
+// Una prenda nueva arranca con los talles en letras, en 0. Si usa números o
+// talle único, se cambia en "Stock por talle".
+const ALL_SIZES: readonly ProductSize[] = FAMILIAS[0].talles;
 const ORDER_STATUSES: OrderStatus[] = [
   "pending",
   "paid",
@@ -112,37 +115,79 @@ export async function updateProduct(id: number, formData: FormData) {
   revalidatePath("/catalogo");
 }
 
+/**
+ * Guarda el stock de UNA familia de talles (letras, números, 1 a 5 o único) y
+ * deja en 0 el de las otras: una prenda usa una sola. Las filas no se borran
+ * (un pedido viejo puede apuntar a ellas); los talles nuevos se crean solo si
+ * se les carga stock.
+ */
 export async function setProductStock(id: number, formData: FormData) {
   const supabase = await createClient();
 
-  const { data: variants, error: leerError } = await supabase
+  const familia = FAMILIAS.find((f) => f.id === formData.get("familia"));
+  if (!familia) return fallo("Elegí qué talles usa la prenda");
+
+  const nuevos: { size: ProductSize; stock: number }[] = [];
+  for (const size of familia.talles) {
+    const raw = String(formData.get(`stock_${size}`) ?? "").trim();
+    const stock = raw === "" ? 0 : Number(raw);
+    if (!Number.isInteger(stock) || stock < 0 || stock > 9999) {
+      return fallo(`El stock del talle ${size} tiene que ser un número entero, 0 o más`);
+    }
+    nuevos.push({ size, stock });
+  }
+
+  const { data: existentes, error: leerError } = await supabase
     .from("product_variants")
-    .select("id")
+    .select("id, size, stock")
     .eq("product_id", id)
-    .returns<{ id: number }[]>();
+    .returns<{ id: number; size: ProductSize; stock: number }[]>();
   if (leerError) return falloDeBase(leerError, "No se pudieron leer los talles del producto");
 
-  for (const v of variants ?? []) {
-    const raw = formData.get(`stock_${v.id}`);
-    if (raw !== null) {
-      const stock = Math.max(0, Math.floor(Number(raw) || 0));
-      const { error } = await supabase
-        .from("product_variants")
-        .update({ stock })
-        .eq("id", v.id);
-      if (error) return falloDeBase(error, "No se pudo guardar el stock");
+  const porTalle = new Map((existentes ?? []).map((v) => [v.size, v]));
+
+  // 1. La familia elegida: actualizar los que ya existen, crear los que tienen stock.
+  for (const { size, stock } of nuevos) {
+    const actual = porTalle.get(size);
+    if (actual) {
+      if (actual.stock === stock) continue;
+      const { error } = await supabase.from("product_variants").update({ stock }).eq("id", actual.id);
+      if (error) return falloDeBase(error, `No se pudo guardar el stock del talle ${size}`);
+    } else if (stock > 0) {
+      const { error } = await supabase.from("product_variants").insert({ product_id: id, size, stock });
+      if (error) return falloDeBase(error, `No se pudo agregar el talle ${size}`);
     }
   }
 
+  // 2. Las otras familias, en 0.
+  const otros = (existentes ?? [])
+    .filter((v) => v.stock > 0 && !(familia.talles as readonly string[]).includes(v.size))
+    .map((v) => v.id);
+  if (otros.length > 0) {
+    const { error } = await supabase.from("product_variants").update({ stock: 0 }).in("id", otros);
+    if (error) return falloDeBase(error, "No se pudo poner en 0 el stock de los otros talles");
+  }
+
   revalidatePath(`/admin/productos/${id}`);
+  revalidatePath(`/producto/${id}`);
   revalidatePath("/catalogo");
 }
 
-// Regla de negocio (Código Rojo): cada producto admite hasta 2 fotos.
-//   slot 0 = foto de la prenda sola  (OBLIGATORIA para publicar)
-//   slot 1 = foto con modelo puesta  (OPCIONAL)
-// Las fotos se manejan posicionalmente sobre products.images[].
-const MAX_PRODUCT_IMAGES = 2;
+// Fotos de cada prenda (02/12/2026: de 2 a 10, lo pidió Agustina para mostrar
+// detalles). Van en orden en products.images[]: la primera es la PORTADA (la del
+// catálogo, y la obligatoria para publicar). Se agregan al final y se reordenan
+// con moverFoto. Antes eran dos lugares fijos (prenda / con modelo).
+const MAX_PRODUCT_IMAGES = 10;
+
+/** Las fotos de la prenda, sin huecos (datos viejos podían tener ""). */
+async function leerFotos(supabase: Awaited<ReturnType<typeof createClient>>, id: number) {
+  const { data, error } = await supabase
+    .from("products")
+    .select("images")
+    .eq("id", id)
+    .single<{ images: string[] | null }>();
+  return { fotos: (data?.images ?? []).filter(Boolean), error };
+}
 
 function storagePathFromUrl(url: string): string | null {
   const marker = "/product-images/";
@@ -178,8 +223,8 @@ export async function uploadProductImage(id: number, slot: number, formData: For
   if (!file || file.size === 0) {
     return fallo("No llegó ninguna foto. Probá elegirla de nuevo.");
   }
-  if (slot < 0 || slot >= MAX_PRODUCT_IMAGES) {
-    return fallo("Esa posición de foto no existe");
+  if (!Number.isInteger(slot) || slot < 0 || slot >= MAX_PRODUCT_IMAGES) {
+    return fallo(`Cada prenda puede tener hasta ${MAX_PRODUCT_IMAGES} fotos`);
   }
 
   const ext = FORMATOS_ACEPTADOS[file.type];
@@ -208,22 +253,21 @@ export async function uploadProductImage(id: number, slot: number, formData: For
 
   const { data: pub } = supabase.storage.from("product-images").getPublicUrl(path);
 
-  const { data: product, error: leerError } = await supabase
-    .from("products")
-    .select("images")
-    .eq("id", id)
-    .single<{ images: string[] }>();
+  const { fotos: images, error: leerError } = await leerFotos(supabase, id);
   if (leerError) return falloDeBase(leerError, "La foto se subió pero no se pudo leer el producto");
 
-  const images = [...(product?.images ?? [])];
-  // Padear huecos previos con "" para no escribir NULLs en el text[]:
-  // subir la foto del slot 1 con el slot 0 vacío dejaba [null, url] en la DB,
-  // un array disperso que después rompía el render. "" es falsy y seguro.
-  for (let i = 0; i < slot; i++) {
-    if (images[i] == null) images[i] = "";
+  // Un lugar ocupado se reemplaza; uno más allá del final se agrega al final (sin
+  // huecos: un array con huecos ya rompió la ficha una vez).
+  let previousUrl: string | undefined;
+  if (slot < images.length) {
+    previousUrl = images[slot];
+    images[slot] = pub.publicUrl;
+  } else if (images.length >= MAX_PRODUCT_IMAGES) {
+    await supabase.storage.from("product-images").remove([path]);
+    return fallo(`La prenda ya tiene ${MAX_PRODUCT_IMAGES} fotos, que es el máximo. Borrá una para subir otra.`);
+  } else {
+    images.push(pub.publicUrl);
   }
-  const previousUrl = images[slot];
-  images[slot] = pub.publicUrl;
   const { error: guardarError } = await supabase
     .from("products")
     .update({ images })
@@ -237,24 +281,20 @@ export async function uploadProductImage(id: number, slot: number, formData: For
   }
 
   revalidatePath(`/admin/productos/${id}`);
+  revalidatePath(`/producto/${id}`);
   revalidatePath("/catalogo");
 }
 
 export async function removeProductImage(id: number, slot: number) {
   const supabase = await createClient();
 
-  const { data: product, error: leerError } = await supabase
-    .from("products")
-    .select("images")
-    .eq("id", id)
-    .single<{ images: string[] }>();
+  const { fotos: images, error: leerError } = await leerFotos(supabase, id);
   if (leerError) return falloDeBase(leerError, "No se pudo leer el producto");
 
-  const images = [...(product?.images ?? [])];
   const url = images[slot];
-  if (!url) return;
+  if (!url) return fallo("Esa foto ya no está. Recargá la página.");
 
-  images.splice(slot, 1); // al quitar la prenda, la foto con modelo pasa a principal
+  images.splice(slot, 1); // si era la portada, la siguiente pasa a ser la portada
   const { error } = await supabase.from("products").update({ images }).eq("id", id);
   if (error) return falloDeBase(error, "No se pudo eliminar la foto");
 
@@ -262,6 +302,36 @@ export async function removeProductImage(id: number, slot: number) {
   if (path) await supabase.storage.from("product-images").remove([path]);
 
   revalidatePath(`/admin/productos/${id}`);
+  revalidatePath(`/producto/${id}`);
+  revalidatePath("/catalogo");
+}
+
+/** Cambia una foto de lugar. Mover a la posición 0 la hace portada. */
+export async function moverFoto(id: number, desde: number, hacia: number) {
+  const supabase = await createClient();
+
+  const { fotos: images, error: leerError } = await leerFotos(supabase, id);
+  if (leerError) return falloDeBase(leerError, "No se pudo leer el producto");
+
+  if (
+    !Number.isInteger(desde) ||
+    !Number.isInteger(hacia) ||
+    desde < 0 ||
+    hacia < 0 ||
+    desde >= images.length ||
+    hacia >= images.length
+  ) {
+    return fallo("Esa foto ya no está en ese lugar. Recargá la página.");
+  }
+  if (desde === hacia) return;
+
+  const [foto] = images.splice(desde, 1);
+  images.splice(hacia, 0, foto);
+  const { error } = await supabase.from("products").update({ images }).eq("id", id);
+  if (error) return falloDeBase(error, "No se pudo cambiar el orden de las fotos");
+
+  revalidatePath(`/admin/productos/${id}`);
+  revalidatePath(`/producto/${id}`);
   revalidatePath("/catalogo");
 }
 
@@ -278,7 +348,7 @@ export async function toggleProductActive(id: number, next: boolean) {
     if (leerError) return falloDeBase(leerError, "No se pudo leer el producto");
     // La UI ya lo impide; esto es defensa extra. Antes hacía `return` y el
     // panel decía "Guardado" sin haber publicado nada.
-    if (!product?.images?.[0]) {
+    if (!(product?.images ?? []).some(Boolean)) {
       return fallo("Para publicar el producto falta la foto de la prenda");
     }
   }

@@ -110,7 +110,7 @@ export type Database = {
         Row: {
           id: number;
           product_id: number;
-          size: "XS" | "S" | "M" | "L" | "XL" | "XXL";
+          size: "XS" | "S" | "M" | "L" | "XL" | "XXL" | "34" | "36" | "38" | "40" | "42" | "44" | "46" | "48" | "50" | "1" | "2" | "3" | "4" | "5" | "Único";
           stock: number;
           created_at: string;
           updated_at: string;
@@ -118,7 +118,7 @@ export type Database = {
         Insert: {
           id?: never;
           product_id: number;
-          size: "XS" | "S" | "M" | "L" | "XL" | "XXL";
+          size: "XS" | "S" | "M" | "L" | "XL" | "XXL" | "34" | "36" | "38" | "40" | "42" | "44" | "46" | "48" | "50" | "1" | "2" | "3" | "4" | "5" | "Único";
           stock?: number;
           created_at?: string;
           updated_at?: string;
@@ -486,7 +486,7 @@ export type Database = {
     };
     Enums: {
       user_role: "admin" | "client";
-      product_size: "XS" | "S" | "M" | "L" | "XL" | "XXL";
+      product_size: "XS" | "S" | "M" | "L" | "XL" | "XXL" | "34" | "36" | "38" | "40" | "42" | "44" | "46" | "48" | "50" | "1" | "2" | "3" | "4" | "5" | "Único";
       order_status: "pending" | "paid" | "preparing" | "shipped" | "delivered" | "cancelled";
       delivery_type: "pickup" | "delivery";
       delivery_point: "haedo" | "ramos_mejia" | "domicilio";

@@ -37,7 +37,22 @@ const nextConfig: NextConfig = {
         protocol: "https",
         hostname: "placehold.co",
       },
+      // Solo con `next dev`: las fotos de la base de pruebas local (Supabase en
+      // Docker, puerto 55321). En el build de producción no existe.
+      ...(process.env.NODE_ENV === "development"
+        ? [
+            {
+              protocol: "http" as const,
+              hostname: "127.0.0.1",
+              port: "55321",
+              pathname: "/storage/v1/object/public/**",
+            },
+          ]
+        : []),
     ],
+    // Next no optimiza fotos de una IP privada (protección contra SSRF). La base
+    // de pruebas local es 127.0.0.1: solo con `next dev` se permite.
+    dangerouslyAllowLocalIP: process.env.NODE_ENV === "development",
   },
   experimental: {
     serverActions: {

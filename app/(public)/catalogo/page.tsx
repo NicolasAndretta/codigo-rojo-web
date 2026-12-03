@@ -15,6 +15,7 @@ import { categoriasConPrendas, jsonLdMigas, jsonLdTienda, nombreDeCategoria } fr
 import BuscarPrendas from "@/components/catalog/BuscarPrendas";
 import { coincide, palabrasDeBusqueda } from "@/lib/catalogo/buscar";
 import Link from "next/link";
+import { ordenarTalles } from "@/lib/tienda/talles";
 
 type SearchParams = {
   category?: string;
@@ -111,6 +112,11 @@ export default async function CatalogoPage({
   const { data: rawProducts } = await query;
   let products = (rawProducts ?? []) as ProductWithVariants[];
 
+  // Los talles que se pueden filtrar: los que tienen stock en esta categoría.
+  const tallesConStock = [
+    ...new Set(ordenarTalles(products.flatMap((p) => p.variants.filter((v) => v.stock > 0))).map((v) => v.size)),
+  ];
+
   // Filtro por talle con stock (client-side del servidor)
   if (size) {
     products = products.filter((p) =>
@@ -190,7 +196,7 @@ export default async function CatalogoPage({
               <CategoryPills categories={conPrendas} />
             </Suspense>
             <Suspense>
-              <SizeFilter />
+              <SizeFilter talles={tallesConStock} />
             </Suspense>
           </div>
         </div>

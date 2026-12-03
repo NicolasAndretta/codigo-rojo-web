@@ -1,4 +1,5 @@
 import type { ProductVariant } from "@/lib/types/database";
+import { ordenarTalles } from "@/lib/tienda/talles";
 
 /**
  * Lógica de stock única para todo el sitio (catálogo, producto y admin),
@@ -13,7 +14,7 @@ export function totalStock(variants: Pick<ProductVariant, "stock">[] | null | un
 export function inStockSizes(
   variants: Pick<ProductVariant, "size" | "stock">[] | null | undefined
 ) {
-  return (variants ?? []).filter((v) => (v.stock ?? 0) > 0).map((v) => v.size);
+  return ordenarTalles((variants ?? []).filter((v) => (v.stock ?? 0) > 0)).map((v) => v.size);
 }
 
 /** true si NO queda ningún talle con stock. */
@@ -21,10 +22,13 @@ export function isSoldOut(variants: Pick<ProductVariant, "stock">[] | null | und
   return totalStock(variants) <= 0;
 }
 
-/** Pocas unidades (2 talles o menos con stock) pero todavía hay. */
+/**
+ * Pocas unidades (2 o menos en total) pero todavía hay. Antes contaba TALLES con
+ * stock, y una prenda de talle único con 5 unidades decía "Últimas unidades".
+ */
 export function isLowStock(
   variants: Pick<ProductVariant, "size" | "stock">[] | null | undefined
 ): boolean {
-  const sizes = inStockSizes(variants);
-  return sizes.length > 0 && sizes.length <= 2;
+  const unidades = totalStock(variants);
+  return unidades > 0 && unidades <= 2;
 }

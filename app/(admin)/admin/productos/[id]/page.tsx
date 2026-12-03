@@ -1,13 +1,14 @@
 import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Star, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import {
   updateProduct,
   setProductStock,
   uploadProductImage,
   removeProductImage,
+  moverFoto,
   toggleProductActive,
 } from "@/lib/admin/actions";
 import { pedidosDeProducto } from "@/lib/admin/productos";
@@ -16,13 +17,13 @@ import PrecioProducto from "@/components/admin/PrecioProducto";
 import BorrarProducto from "@/components/admin/BorrarProducto";
 import { leerConfigPagos } from "@/lib/pagos/config";
 import SubirFoto from "@/components/admin/SubirFoto";
+import StockPorTalle from "@/components/admin/StockPorTalle";
+import { ordenarTalles } from "@/lib/tienda/talles";
 import SavingForm, { SubmitButton } from "@/components/ui/SavingForm";
 import { totalStock as sumStock } from "@/lib/utils/stock";
-import type { Category, Product, ProductVariant, ProductSize } from "@/lib/types/database";
+import type { Category, Product, ProductVariant } from "@/lib/types/database";
 
 export const metadata = { title: "Editar producto | Admin" };
-
-const SIZE_ORDER: ProductSize[] = ["XS", "S", "M", "L", "XL", "XXL"];
 
 export default async function EditarProductoPage({
   params,
@@ -51,14 +52,11 @@ export default async function EditarProductoPage({
   // Defensivo: si por datos inconsistentes faltan variantes o el array de
   // imágenes quedó con huecos, no debe romper la página (la prima vio un
   // "server error" en una de estas rutas). Normalizamos acá.
-  const variants = [...(product.variants ?? [])].sort(
-    (a, b) => SIZE_ORDER.indexOf(a.size) - SIZE_ORDER.indexOf(b.size)
-  );
-  // En el editor las posiciones importan (slot 0 = prenda, slot 1 = modelo),
-  // así que NO compactamos; solo nos aseguramos de tener un array (null-safe).
-  const images = product.images ?? [];
+  const variants = ordenarTalles(product.variants ?? []);
+  // Las fotos en orden, sin huecos: la primera es la portada.
+  const images = (product.images ?? []).filter(Boolean);
   const outOfStock = sumStock(variants) === 0;
-  const canPublish = !!images[0]; // requiere foto de la prenda (slot 0)
+  const canPublish = images.length > 0; // requiere al menos la portada
 
   return (
     <div className="max-w-3xl">
@@ -159,36 +157,10 @@ export default async function EditarProductoPage({
               </span>
             )}
           </div>
-          {variants.length === 0 ? (
-            <p className="text-sm text-neutral-500">
-              Este producto no tiene talles cargados.
-            </p>
-          ) : (
-          <SavingForm
+          <StockPorTalle
             action={setProductStock.bind(null, product.id)}
-            successMessage="Stock actualizado"
-          >
-            <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
-              {variants.map((v) => (
-                <div key={v.id}>
-                  <label className="mb-1 block text-center text-xs font-bold text-neutral-400">
-                    {v.size}
-                  </label>
-                  <input
-                    name={`stock_${v.id}`}
-                    type="number"
-                    min="0"
-                    defaultValue={v.stock}
-                    className="w-full rounded border border-neutral-700 bg-neutral-950 px-2 py-2 text-center text-sm text-neutral-100 focus:border-red-600 focus:outline-none"
-                  />
-                </div>
-              ))}
-            </div>
-            <SubmitButton className="mt-4 rounded-lg bg-red-600 px-5 py-2.5 text-sm font-bold tracking-wider uppercase text-white hover:bg-red-700 transition-colors">
-              Guardar stock
-            </SubmitButton>
-          </SavingForm>
-          )}
+            variantes={variants.map((v) => ({ size: v.size, stock: v.stock }))}
+          />
         </section>
 
         {/* Fotos */}
@@ -196,27 +168,29 @@ export default async function EditarProductoPage({
           <h2 className="mb-1 text-sm font-bold uppercase tracking-widest text-neutral-400">
             Fotos
           </h2>
-          <p className="mb-5 text-xs text-neutral-500">
-            La foto de la prenda es obligatoria para publicar. La foto con modelo es opcional.
+          <p className="mb-5 text-xs leading-relaxed text-neutral-500">
+            Hasta {MAX_FOTOS} fotos. La primera es la <span className="text-neutral-300">portada</span>: la que
+            se ve en el catálogo, y la que hace falta para publicar. Con las flechas cambiás el orden.
           </p>
 
-          <div className="grid grid-cols-2 gap-4">
-            <PhotoSlot
-              productId={product.id}
-              slot={0}
-              url={images[0]}
-              title="Foto de la prenda"
-              badge="Obligatoria"
-              badgeClass="bg-red-600/15 text-red-300 border-red-900"
-            />
-            <PhotoSlot
-              productId={product.id}
-              slot={1}
-              url={images[1]}
-              title="Foto con modelo"
-              badge="Opcional"
-              badgeClass="bg-neutral-800 text-neutral-400 border-neutral-700"
-            />
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+            {images.map((url, i) => (
+              <FotoCargada
+                key={url}
+                productId={product.id}
+                url={url}
+                posicion={i}
+                total={images.length}
+                nombre={product.name}
+              />
+            ))}
+            {images.length < MAX_FOTOS && (
+              <SubirFoto
+                action={uploadProductImage.bind(null, product.id)}
+                desde={images.length}
+                lugares={MAX_FOTOS - images.length}
+              />
+            )}
           </div>
         </section>
 
@@ -246,55 +220,83 @@ export default async function EditarProductoPage({
   );
 }
 
-function PhotoSlot({
+/** Igual que MAX_PRODUCT_IMAGES en lib/admin/actions.ts (el servidor también lo controla). */
+const MAX_FOTOS = 10;
+
+const botonFoto =
+  "flex h-7 w-7 items-center justify-center rounded bg-neutral-950/85 sm:h-8 sm:w-8 text-neutral-200 transition-colors hover:bg-neutral-800 disabled:opacity-40";
+
+function FotoCargada({
   productId,
-  slot,
   url,
-  title,
-  badge,
-  badgeClass,
+  posicion,
+  total,
+  nombre,
 }: {
   productId: number;
-  slot: number;
-  url?: string;
-  title: string;
-  badge: string;
-  badgeClass: string;
+  url: string;
+  posicion: number;
+  total: number;
+  nombre: string;
 }) {
+  const portada = posicion === 0;
+  const numero = `Foto ${posicion + 1}`;
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold text-neutral-300">{title}</span>
-        <span
-          className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${badgeClass}`}
-        >
-          {badge}
-        </span>
+      <div className="flex items-center justify-between gap-2">
+        <span className="whitespace-nowrap text-xs font-semibold text-neutral-300">{numero}</span>
+        {portada && (
+          <span className="rounded-full border border-red-900 bg-red-600/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-red-300">
+            Portada
+          </span>
+        )}
       </div>
-
-      {url ? (
-        <div className="group relative aspect-[3/4] overflow-hidden rounded-lg border border-neutral-700">
-          <Image src={url} alt={title} fill className="object-cover" sizes="200px" />
-          <SavingForm
-            action={removeProductImage.bind(null, productId, slot)}
-            successMessage={`${title} eliminada`}
-            className="absolute right-2 top-2"
-          >
-            <SubmitButton
-              pendingLabel="…"
-              ariaLabel={`Eliminar ${title}`}
-              className="flex h-7 w-7 items-center justify-center rounded bg-neutral-950/80 text-red-400 transition-colors hover:bg-red-950 hover:text-red-300"
-            >
-              <Trash2 size={14} />
-            </SubmitButton>
-          </SavingForm>
-        </div>
-      ) : (
-        <SubirFoto
-          action={uploadProductImage.bind(null, productId, slot)}
-          titulo={title}
-        />
-      )}
+      <div className="relative aspect-[3/4] overflow-hidden rounded-lg border border-neutral-700">
+        <Image src={url} alt={`${nombre}, ${numero.toLowerCase()}`} fill className="object-cover" sizes="200px" />
+        <SavingForm
+          action={removeProductImage.bind(null, productId, posicion)}
+          successMessage={`${numero} eliminada`}
+          className="absolute right-2 top-2"
+        >
+          <SubmitButton pendingLabel="…" ariaLabel={`Eliminar la ${numero.toLowerCase()}`} className={`${botonFoto} text-red-400 hover:bg-red-950 hover:text-red-300`}>
+            <Trash2 size={14} />
+          </SubmitButton>
+        </SavingForm>
+        {total > 1 && (
+          <div className="absolute inset-x-2 bottom-2 flex items-center justify-between gap-1">
+            {posicion > 0 ? (
+              <SavingForm action={moverFoto.bind(null, productId, posicion, posicion - 1)} successMessage="Orden guardado">
+                <SubmitButton pendingLabel="…" ariaLabel={`Mover la ${numero.toLowerCase()} antes`} className={botonFoto}>
+                  <ArrowLeft size={14} />
+                </SubmitButton>
+              </SavingForm>
+            ) : (
+              <span />
+            )}
+            {!portada && (
+              <SavingForm action={moverFoto.bind(null, productId, posicion, 0)} successMessage="Portada cambiada">
+                <SubmitButton
+                  pendingLabel="…"
+                  ariaLabel={`Usar la ${numero.toLowerCase()} de portada`}
+                  className="flex h-7 min-w-7 items-center justify-center gap-1 rounded sm:h-8 sm:min-w-8 bg-neutral-950/85 px-2 text-[10px] font-bold uppercase tracking-wider text-neutral-200 transition-colors hover:bg-neutral-800"
+                >
+                  {/* En el celu la tarjeta es angosta: solo la estrella (el nombre va en aria-label). */}
+                  <Star size={12} /> <span className="hidden sm:inline">Portada</span>
+                </SubmitButton>
+              </SavingForm>
+            )}
+            {posicion < total - 1 ? (
+              <SavingForm action={moverFoto.bind(null, productId, posicion, posicion + 1)} successMessage="Orden guardado">
+                <SubmitButton pendingLabel="…" ariaLabel={`Mover la ${numero.toLowerCase()} después`} className={botonFoto}>
+                  <ArrowRight size={14} />
+                </SubmitButton>
+              </SavingForm>
+            ) : (
+              <span />
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

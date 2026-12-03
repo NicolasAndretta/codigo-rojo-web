@@ -16,6 +16,7 @@ export default function ProductCard({ product, price, transfer }: Props) {
   const soldOut = isSoldOut(product.variants);
   const hasStock = !soldOut;
   const lowStock = isLowStock(product.variants);
+  const segunda = product.images.filter(Boolean)[1];
 
   return (
     <Link
@@ -42,6 +43,18 @@ export default function ProductCard({ product, price, transfer }: Props) {
               CR
             </span>
           </div>
+        )}
+        {/* Con más de una foto, en la compu la segunda aparece al pasar el mouse.
+            En el celular no existe el "pasar el mouse": va oculta (display:none)
+            y, como es lazy, ni se descarga. */}
+        {product.images[0] && segunda && !soldOut && (
+          <Image
+            src={segunda}
+            alt=""
+            fill
+            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+            className="hidden object-cover opacity-0 transition-opacity duration-500 ease-out [@media(hover:hover)]:block [@media(hover:hover)]:group-hover:opacity-100"
+          />
         )}
 
         {/* Overlay gradiente al hover (solo si hay stock) */}

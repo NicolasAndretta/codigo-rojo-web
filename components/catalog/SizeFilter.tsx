@@ -3,9 +3,12 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
-const SIZES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
-
-export default function SizeFilter() {
+/**
+ * El filtro de talle del catálogo. Muestra solo los talles que hay en stock
+ * (los calcula el servidor): con números y talle único, una lista fija ofrecía
+ * talles que no existían y mandaba a "Sin resultados".
+ */
+export default function SizeFilter({ talles }: { talles: string[] }) {
   const searchParams = useSearchParams();
   const activeSize = searchParams.get("size");
   const activeCategory = searchParams.get("category");
@@ -21,18 +24,24 @@ export default function SizeFilter() {
     return `/catalogo${qs ? `?${qs}` : ""}`;
   }
 
+  // Si se entró con un talle que ya no está (link viejo), igual se muestra para
+  // poder sacarlo.
+  const lista = activeSize && !talles.includes(activeSize) ? [...talles, activeSize] : talles;
+  if (lista.length === 0) return null;
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-xs font-semibold tracking-widest uppercase text-neutral-500 mr-1">
         Talle
       </span>
-      {SIZES.map((size) => {
+      {lista.map((size) => {
         const isActive = size === activeSize;
         return (
           <Link
             key={size}
             href={buildUrl(size)}
-            className={`h-9 w-9 flex items-center justify-center rounded border text-xs font-bold tracking-wider transition-all ${
+            aria-current={isActive ? "true" : undefined}
+            className={`h-9 min-w-9 px-2 flex items-center justify-center rounded border text-xs font-bold tracking-wider transition-all ${
               isActive
                 ? "border-red-600 bg-red-600 text-white"
                 : "border-neutral-700 text-neutral-400 hover:border-neutral-500 hover:text-neutral-200"

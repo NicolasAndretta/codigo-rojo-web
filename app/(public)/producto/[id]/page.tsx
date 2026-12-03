@@ -6,6 +6,7 @@ import { fetchActiveDiscounts } from "@/lib/discounts/server";
 import { effectivePrice } from "@/lib/discounts/pricing";
 import { leerConfigPagos } from "@/lib/pagos/config";
 import { etiquetaTransferencia } from "@/lib/pagos/precios";
+import { tallesParaMostrar } from "@/lib/tienda/talles";
 import ProductDetail from "./ProductDetail";
 import JsonLd from "@/components/seo/JsonLd";
 import {
@@ -83,13 +84,11 @@ export default async function ProductoPage({ params }: Props) {
 
   if (!product) notFound();
 
-  // Ordenar variantes por talle
-  const sizeOrder = ["XS", "S", "M", "L", "XL", "XXL"];
+  // Los talles de la familia que usa la prenda (letras, números, 1 a 5 o único),
+  // ordenados. Los de otras familias quedaron en 0 y no se ofrecen.
   const sorted = {
     ...(product as ProductWithVariants),
-    variants: [...(product as ProductWithVariants).variants].sort(
-      (a, b) => sizeOrder.indexOf(a.size) - sizeOrder.indexOf(b.size)
-    ),
+    variants: tallesParaMostrar((product as ProductWithVariants).variants),
   };
 
   const [discounts, configPagos] = await Promise.all([

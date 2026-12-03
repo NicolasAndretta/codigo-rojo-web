@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { ShoppingBag, ArrowLeft, MessageCircle, Truck, Store, ShieldCheck } from "lucide-react";
 import type { ProductWithVariants, ProductVariant } from "@/lib/types/database";
@@ -9,6 +8,8 @@ import type { PriceResult } from "@/lib/discounts/pricing";
 import { formatPrice, formatWhatsAppUrl } from "@/lib/utils/format";
 import { useCart } from "@/lib/hooks/useCart";
 import PriceTag, { DiscountBadge, type PrecioTransferenciaTag } from "@/components/catalog/PriceTag";
+import GaleriaPrenda from "@/components/catalog/GaleriaPrenda";
+import DescripcionPrenda from "@/components/catalog/DescripcionPrenda";
 
 type Props = {
   product: ProductWithVariants;
@@ -18,7 +19,6 @@ type Props = {
 
 export default function ProductDetail({ product, price, transfer }: Props) {
   const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(null);
-  const [activeImage, setActiveImage] = useState(0);
   const [added, setAdded] = useState(false);
   const { addItem } = useCart();
 
@@ -59,52 +59,7 @@ export default function ProductDetail({ product, price, transfer }: Props) {
 
       <div className="grid grid-cols-1 gap-10 md:grid-cols-2">
         {/* Imágenes */}
-        <div className="flex flex-col gap-3 md:sticky md:top-24 md:self-start">
-          <div className="relative aspect-[3/4] w-full overflow-hidden rounded-lg bg-neutral-900">
-            {images[activeImage] ? (
-              <Image
-                src={images[activeImage]}
-                alt={product.name}
-                fill
-                sizes="(max-width: 768px) 100vw, 50vw"
-                className={`object-cover ${soldOut ? "opacity-50 grayscale" : ""}`}
-                priority
-              />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center">
-                <span className="font-display text-7xl tracking-widest text-neutral-700">
-                  CR
-                </span>
-              </div>
-            )}
-            {soldOut && (
-              <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                <span className="absolute left-[-30%] top-10 w-[160%] rotate-[-45deg] bg-red-600/95 py-2 text-center text-sm font-black tracking-[0.45em] text-white shadow-lg">
-                  AGOTADO
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* Thumbnails */}
-          {images.length > 1 && (
-            <div className="flex gap-2 overflow-x-auto pb-1">
-              {images.map((img, i) => (
-                <button
-                  key={i}
-                  onClick={() => setActiveImage(i)}
-                  className={`relative h-20 w-16 shrink-0 overflow-hidden rounded border transition-all ${
-                    i === activeImage
-                      ? "border-red-600"
-                      : "border-neutral-700 hover:border-neutral-500"
-                  }`}
-                >
-                  <Image src={img} alt={`${product.name} ${i + 1}`} fill className="object-cover" />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <GaleriaPrenda fotos={images} nombre={product.name} agotado={soldOut} />
 
         {/* Info */}
         <div className="flex flex-col gap-6">
@@ -132,11 +87,7 @@ export default function ProductDetail({ product, price, transfer }: Props) {
             </p>
           )}
 
-          {product.description && (
-            <p className="text-sm leading-relaxed text-neutral-400">
-              {product.description}
-            </p>
-          )}
+          {product.description && <DescripcionPrenda texto={product.description} />}
 
           {/* Aviso de sin stock */}
           {soldOut && (
@@ -164,7 +115,9 @@ export default function ProductDetail({ product, price, transfer }: Props) {
                     key={variant.id}
                     onClick={() => hasStock && setSelectedVariant(variant)}
                     disabled={!hasStock}
-                    className={`h-11 w-11 rounded border text-sm font-bold transition-all ${
+                    aria-label={hasStock ? `Talle ${variant.size}` : `Talle ${variant.size}, sin stock`}
+                    aria-pressed={isSelected}
+                    className={`h-11 min-w-11 rounded border px-2.5 text-sm font-bold transition-all ${
                       isSelected
                         ? "border-red-600 bg-red-600 text-white"
                         : hasStock

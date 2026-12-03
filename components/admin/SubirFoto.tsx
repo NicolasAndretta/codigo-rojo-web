@@ -27,30 +27,100 @@ import { esFallo, textoDeError } from "@/lib/admin/resultado";
  * y ~300 KB), así que lo que viaja entra holgado en el límite. Y cada estado
  * —preparando, subiendo, error— se ve en pantalla.
  *
- * Es de un solo paso a propósito: se elige la foto y sube sola. En una tablet,
- * cada toque extra es una oportunidad más de que algo salga mal.
+ * Es de un solo paso a propósito: se eligen las fotos y suben solas. En una
+ * tablet, cada toque extra es una oportunidad más de que algo salga mal.
+ *
+ * Desde el 02/12/2026 se pueden elegir VARIAS de una vez (hasta llenar los
+ * lugares libres): se preparan y suben de a una, en orden, y cada una va al
+ * final de la galería. Si una falla, las demás siguen.
  */
 export default function SubirFoto({
   action,
-  titulo,
+  desde,
+  lugares,
 }: {
-  /** Server action ya bindeada con (productId, slot). */
-  action: (formData: FormData) => Promise<unknown>;
-  /** Para que el mensaje diga cuál de las fotos se subió. */
-  titulo: string;
+  /** Server action ya bindeada con el productId: recibe (lugar, formData). */
+  action: (slot: number, formData: FormData) => Promise<unknown>;
+  /** El primer lugar libre (la cantidad de fotos que ya tiene). */
+  desde: number;
+  /** Cuántas fotos más entran. */
+  lugares: number;
 }) {
   const id = useId();
   const router = useRouter();
   const toast = useToast();
   const [estado, setEstado] = useState<"quieto" | "preparando" | "subiendo">("quieto");
+  const [progreso, setProgreso] = useState<{ va: number; de: number } | null>(null);
 
   const ocupado = estado !== "quieto";
+  const cuantas = progreso && progreso.de > 1 ? ` ${progreso.va} de ${progreso.de}` : "";
   const etiqueta =
     estado === "preparando"
-      ? "Preparando la foto…"
+      ? `Preparando la foto${cuantas}…`
       : estado === "subiendo"
-        ? "Subiendo…"
-        : "Elegir foto";
+        ? `Subiendo${cuantas}…`
+        : desde === 0
+          ? "Elegir fotos"
+          : "Agregar fotos";
+
+  async function subir(elegidos: File[]) {
+    const tanda = elegidos.slice(0, lugares);
+    const sobran = elegidos.length - tanda.length;
+    let subidas = 0;
+    let lugar = desde;
+
+    for (let i = 0; i < tanda.length; i++) {
+      setProgreso({ va: i + 1, de: tanda.length });
+      setEstado("preparando");
+      let listo: File;
+      try {
+        listo = await prepararFoto(tanda[i]);
+      } catch (err) {
+        toast.error(
+          err instanceof ImagenInvalida
+            ? err.message
+            : `No se pudo preparar la foto ${i + 1}. Probá con otra.`
+        );
+        continue;
+      }
+
+      setEstado("subiendo");
+      try {
+        const fd = new FormData();
+        fd.append("image", listo);
+        const resultado = await action(lugar, fd);
+        if (esFallo(resultado)) {
+          toast.error(resultado.motivo);
+          continue;
+        }
+        subidas++;
+        lugar++;
+      } catch (err) {
+        // `redirect()` lanza a propósito: dejarlo pasar, no es un error.
+        if (
+          err &&
+          typeof err === "object" &&
+          "digest" in err &&
+          String((err as { digest?: string }).digest).startsWith("NEXT_REDIRECT")
+        ) {
+          throw err;
+        }
+        toast.error(textoDeError(err, `No se pudo subir la foto ${i + 1}. Probá de nuevo.`));
+      }
+    }
+
+    setEstado("quieto");
+    setProgreso(null);
+    if (subidas > 0) {
+      toast.success(subidas === 1 ? "Foto subida" : `${subidas} fotos subidas`);
+      router.refresh();
+    }
+    if (sobran > 0) {
+      toast.error(
+        `Entraban ${tanda.length} más y elegiste ${elegidos.length}: ${sobran === 1 ? "una quedó afuera" : `${sobran} quedaron afuera`}.`
+      );
+    }
+  }
 
   return (
     <label
@@ -63,61 +133,26 @@ export default function SubirFoto({
       <Upload size={22} className="text-neutral-500" />
       <span className="text-xs font-semibold text-neutral-300">{etiqueta}</span>
       <span className="text-[10px] text-neutral-500">
-        {ocupado ? "No cierres esta pantalla" : "Sacala con la cámara o elegila de la galería"}
+        {ocupado
+          ? "No cierres esta pantalla"
+          : lugares === 1
+            ? "Entra 1 más"
+            : `Podés elegir varias (entran ${lugares} más)`}
       </span>
 
       <input
         id={id}
         type="file"
         accept="image/*"
+        multiple
         disabled={ocupado}
         className="sr-only"
-        onChange={async (e) => {
-          const elegido = e.target.files?.[0];
+        onChange={(e) => {
+          const elegidos = Array.from(e.target.files ?? []);
           // Se limpia enseguida para poder volver a elegir el MISMO archivo si
           // falló: sin esto, el onChange no vuelve a dispararse y parece colgado.
           e.target.value = "";
-          if (!elegido) return;
-
-          setEstado("preparando");
-          let listo: File;
-          try {
-            listo = await prepararFoto(elegido);
-          } catch (err) {
-            setEstado("quieto");
-            toast.error(
-              err instanceof ImagenInvalida
-                ? err.message
-                : "No se pudo preparar la foto. Probá con otra."
-            );
-            return;
-          }
-
-          setEstado("subiendo");
-          try {
-            const fd = new FormData();
-            fd.append("image", listo);
-            const resultado = await action(fd);
-            if (esFallo(resultado)) {
-              toast.error(resultado.motivo);
-              return;
-            }
-            toast.success(`${titulo} subida`);
-            router.refresh();
-          } catch (err) {
-            // `redirect()` lanza a propósito: dejarlo pasar, no es un error.
-            if (
-              err &&
-              typeof err === "object" &&
-              "digest" in err &&
-              String((err as { digest?: string }).digest).startsWith("NEXT_REDIRECT")
-            ) {
-              throw err;
-            }
-            toast.error(textoDeError(err, "No se pudo subir la foto. Probá de nuevo."));
-          } finally {
-            setEstado("quieto");
-          }
+          if (elegidos.length > 0) void subir(elegidos);
         }}
       />
     </label>
