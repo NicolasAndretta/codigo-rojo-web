@@ -10,6 +10,7 @@ import { DEMASIADOS_INTENTOS, ipDe, permitir } from "@/lib/limite";
 import { leerConfigPagos } from "@/lib/pagos/config";
 import { precioTransferencia, sena } from "@/lib/pagos/precios";
 import { sendPedidoTransferenciaEmails } from "@/lib/resend/order-emails";
+import { stockCambio } from "@/lib/tienda/cache";
 
 const MEDIOS: MedioPago[] = ["mercadopago", "transferencia", "efectivo"];
 
@@ -311,6 +312,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Las prendas quedaron apartadas: el catálogo guardado ya no vale.
+    stockCambio();
     await sendPedidoTransferenciaEmails(order.id);
     return NextResponse.json({
       order_id: order.id,

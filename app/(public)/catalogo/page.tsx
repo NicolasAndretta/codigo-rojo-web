@@ -1,13 +1,10 @@
 import { Suspense } from "react";
-import { createClient } from "@/lib/supabase/server";
 import ProductCard from "@/components/catalog/ProductCard";
 import CategoryPills from "@/components/catalog/CategoryPills";
 import SizeFilter from "@/components/catalog/SizeFilter";
-import { fetchActiveDiscounts } from "@/lib/discounts/server";
 import { effectivePrice } from "@/lib/discounts/pricing";
-import { leerConfigPagos } from "@/lib/pagos/config";
-import { etiquetaTransferencia } from "@/lib/pagos/precios";
-import type { Category, ProductWithVariants } from "@/lib/types/database";
+import { configDesdeFila, etiquetaTransferencia } from "@/lib/pagos/precios";
+import { datosTienda } from "@/lib/tienda/datos-publicos";
 import type { Metadata } from "next";
 import JsonLd from "@/components/seo/JsonLd";
 import { categoriasConPrendas, jsonLdMigas, jsonLdTienda, nombreDeCategoria } from "@/lib/seo";
@@ -23,20 +20,18 @@ type SearchParams = {
   q?: string;
 };
 
-type Supa = Awaited<ReturnType<typeof createClient>>;
-
-/** Las categorías con al menos una prenda activa (las vacías no se muestran). */
-async function leerCategorias(supabase: Supa) {
-  const [{ data: rawCategories }, { data: activos }] = await Promise.all([
-    supabase.from("categories").select("*").order("display_order"),
-    supabase.from("products").select("category_id").eq("is_active", true),
-  ]);
-  const todas = (rawCategories ?? []) as Category[];
+/**
+ * Las categorías con al menos una prenda activa (las vacías no se muestran).
+ * Todo sale de los datos guardados de la tienda: ver lib/tienda/datos-publicos.ts.
+ */
+async function leerCategorias() {
+  const datos = await datosTienda();
+  const todas = datos.categorias;
   const conPrendas = categoriasConPrendas(
     todas,
-    ((activos ?? []) as { category_id: number | null }[]).map((p) => p.category_id)
+    datos.productos.map((p) => p.category_id)
   );
-  return { todas, conPrendas };
+  return { datos, todas, conPrendas };
 }
 
 const CIERRE = "Streetwear argentino de diseños limitados. Retiro en Haedo y Ramos Mejía, envíos a CABA y zona oeste.";
@@ -49,8 +44,7 @@ export async function generateMetadata({
   searchParams: Promise<SearchParams>;
 }): Promise<Metadata> {
   const { category } = await searchParams;
-  const supabase = await createClient();
-  const { todas, conPrendas } = await leerCategorias(supabase);
+  const { todas, conPrendas } = await leerCategorias();
   const cat = category ? conPrendas.find((c) => c.slug === category) : undefined;
 
   if (cat) {
@@ -83,34 +77,24 @@ export default async function CatalogoPage({
   searchParams: Promise<SearchParams>;
 }) {
   const { category, size, q } = await searchParams;
-  const supabase = await createClient();
   const palabras = palabrasDeBusqueda(q);
   const buscado = q?.trim().slice(0, 60) ?? "";
 
-  const { todas: categories, conPrendas } = await leerCategorias(supabase);
+  const { datos, todas: categories, conPrendas } = await leerCategorias();
   const catActiva = category ? categories.find((c) => c.slug === category) : undefined;
 
-  // Obtener todos los productos activos con sus variantes y categoría
-  let query = supabase
-    .from("products")
-    .select("*, category:categories(*), variants:product_variants(*)")
-    .eq("is_active", true)
-    .order("created_at", { ascending: false });
+  // Las prendas activas, de la más nueva a la más vieja (ya vienen así).
+  let products = datos.productos;
 
   // Filtro por categoría. Si es una categoría madre, incluye también
   // los productos de sus subcategorías.
   if (category && category !== "todos") {
     const cat = categories.find((c) => c.slug === category);
     if (cat) {
-      const childIds = categories
-        .filter((c) => c.parent_id === cat.id)
-        .map((c) => c.id);
-      query = query.in("category_id", [cat.id, ...childIds]);
+      const ids = new Set([cat.id, ...categories.filter((c) => c.parent_id === cat.id).map((c) => c.id)]);
+      products = products.filter((p) => p.category_id != null && ids.has(p.category_id));
     }
   }
-
-  const { data: rawProducts } = await query;
-  let products = (rawProducts ?? []) as ProductWithVariants[];
 
   // Los talles que se pueden filtrar: los que tienen stock en esta categoría.
   const tallesConStock = [
@@ -136,10 +120,8 @@ export default async function CatalogoPage({
   }
 
   // Precios con descuento (producto/categoría) para cada producto
-  const [discounts, configPagos] = await Promise.all([
-    fetchActiveDiscounts(supabase),
-    leerConfigPagos(supabase),
-  ]);
+  const discounts = datos.descuentos;
+  const configPagos = configDesdeFila(datos.config);
   const pricedProducts = products.map((p) => {
     const price = effectivePrice(p, discounts, p.id);
     return {

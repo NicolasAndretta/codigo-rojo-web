@@ -17,6 +17,7 @@
 // ============================================================
 import { createServiceClient } from "@/lib/supabase/admin";
 import { sendOrderEmails } from "@/lib/resend/order-emails";
+import { stockCambio } from "@/lib/tienda/cache";
 
 export type PagoMP = {
   id?: number | string | null;
@@ -56,6 +57,7 @@ export async function procesarPago(payment: PagoMP): Promise<ResultadoPago> {
     if (error) throw new ErrorTransitorio(error.message);
 
     if (revertida) {
+      stockCambio();
       console.warn(
         `[pagos] Orden ${orderId} revertida por ${payment.status}: cancelada y stock repuesto (pago ${paymentId}).`
       );
@@ -114,6 +116,7 @@ export async function procesarPago(payment: PagoMP): Promise<ResultadoPago> {
 
   // cambio === true solo la primera vez: el cupón y los mails, una sola vez.
   if (!cambio) return "ya-estaba";
+  stockCambio();
 
   if (orden.coupon_discount_id) {
     await supabase.rpc("redeem_coupon", { p_discount_id: orden.coupon_discount_id });

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { tiendaCambio } from "@/lib/tienda/cache";
 import { esAdmin } from "@/lib/admin/sesion";
 import { fallo } from "@/lib/admin/resultado";
 import { desconectar } from "@/lib/mercadopago/conexion";
@@ -76,7 +77,7 @@ export async function guardarConfigPagos(formData: FormData) {
   }
 
   revalidatePath("/admin/cobros");
-  revalidatePath("/catalogo");
+  tiendaCambio();
   revalidatePath("/producto/[id]", "page");
   revalidatePath("/checkout");
 }
@@ -110,5 +111,5 @@ export async function cancelarPedidoReservado(orderId: number) {
   if (!ok) return fallo("Este pedido ya no está pendiente: no se canceló");
   revalidatePath(`/admin/ordenes/${orderId}`);
   revalidatePath("/admin/ordenes");
-  revalidatePath("/catalogo");
+  tiendaCambio();
 }

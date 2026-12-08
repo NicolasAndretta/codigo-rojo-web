@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { tiendaCambio } from "@/lib/tienda/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { ProductSize, OrderStatus } from "@/lib/types/database";
@@ -67,6 +68,7 @@ export async function createProduct(formData: FormData) {
   if (variantesError) return falloDeBase(variantesError, "El producto se creó pero no se pudieron crear los talles");
 
   revalidatePath("/admin/productos");
+  tiendaCambio();
   redirect(`/admin/productos/${product.id}`);
 }
 
@@ -112,7 +114,7 @@ export async function updateProduct(id: number, formData: FormData) {
 
   revalidatePath(`/admin/productos/${id}`);
   revalidatePath("/admin/productos");
-  revalidatePath("/catalogo");
+  tiendaCambio();
 }
 
 /**
@@ -170,7 +172,7 @@ export async function setProductStock(id: number, formData: FormData) {
 
   revalidatePath(`/admin/productos/${id}`);
   revalidatePath(`/producto/${id}`);
-  revalidatePath("/catalogo");
+  tiendaCambio();
 }
 
 // Fotos de cada prenda (02/12/2026: de 2 a 10, lo pidió Agustina para mostrar
@@ -282,7 +284,7 @@ export async function uploadProductImage(id: number, slot: number, formData: For
 
   revalidatePath(`/admin/productos/${id}`);
   revalidatePath(`/producto/${id}`);
-  revalidatePath("/catalogo");
+  tiendaCambio();
 }
 
 export async function removeProductImage(id: number, slot: number) {
@@ -303,7 +305,7 @@ export async function removeProductImage(id: number, slot: number) {
 
   revalidatePath(`/admin/productos/${id}`);
   revalidatePath(`/producto/${id}`);
-  revalidatePath("/catalogo");
+  tiendaCambio();
 }
 
 /** Cambia una foto de lugar. Mover a la posición 0 la hace portada. */
@@ -332,7 +334,7 @@ export async function moverFoto(id: number, desde: number, hacia: number) {
 
   revalidatePath(`/admin/productos/${id}`);
   revalidatePath(`/producto/${id}`);
-  revalidatePath("/catalogo");
+  tiendaCambio();
 }
 
 export async function toggleProductActive(id: number, next: boolean) {
@@ -361,7 +363,7 @@ export async function toggleProductActive(id: number, next: boolean) {
 
   revalidatePath(`/admin/productos/${id}`);
   revalidatePath("/admin/productos");
-  revalidatePath("/catalogo");
+  tiendaCambio();
 }
 
 export type ResultadoBorrar = { ok: true } | { ok: false; motivo: string };
@@ -429,7 +431,7 @@ export async function borrarProducto(id: number): Promise<ResultadoBorrar> {
   }
 
   revalidatePath("/admin/productos");
-  revalidatePath("/catalogo");
+  tiendaCambio();
   revalidatePath(`/producto/${id}`);
   return { ok: true };
 }
@@ -491,7 +493,7 @@ export async function createCategory(formData: FormData) {
   if (error) return falloDeBase(error, "No se pudo crear la categoría");
 
   revalidatePath("/admin/categorias");
-  revalidatePath("/catalogo");
+  tiendaCambio();
 }
 
 export async function deleteCategory(id: number) {
@@ -501,7 +503,7 @@ export async function deleteCategory(id: number) {
   if (error) return falloDeBase(error, "No se pudo eliminar la categoría");
 
   revalidatePath("/admin/categorias");
-  revalidatePath("/catalogo");
+  tiendaCambio();
 }
 
 // ---------- Órdenes ----------

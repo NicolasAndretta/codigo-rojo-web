@@ -20,6 +20,7 @@
 import { createServiceClient } from "@/lib/supabase/admin";
 import { tokenDeLaTienda } from "@/lib/mercadopago/conexion";
 import { procesarPago, type PagoMP } from "@/lib/mercadopago/procesar-pago";
+import { stockCambio } from "@/lib/tienda/cache";
 
 // Un pago en efectivo (Rapipago, Pago Fácil) se puede hacer días después de
 // generar el cupón, así que se mira una semana para atrás.
@@ -89,6 +90,7 @@ async function correr(): Promise<ResumenConciliacion> {
       console.error("[conciliar] No se pudieron vencer las reservas:", errorVencer.message);
     }
   } else if (vencidas) {
+    stockCambio();
     resumen.vencidas = vencidas;
     console.warn(`[conciliar] ${vencidas} pedido(s) por transferencia vencidos: cancelados y stock devuelto.`);
   }

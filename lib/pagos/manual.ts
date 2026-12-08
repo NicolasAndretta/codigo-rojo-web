@@ -7,6 +7,7 @@
 // ============================================================
 import { createServiceClient } from "@/lib/supabase/admin";
 import { sendOrderEmails } from "@/lib/resend/order-emails";
+import { stockCambio } from "@/lib/tienda/cache";
 
 /**
  * Agustina vio la plata en su cuenta. Pasa el pedido a pagado (una sola vez),
@@ -40,5 +41,6 @@ export async function confirmarPagoManual(orderId: number): Promise<boolean> {
 export async function cancelarReserva(orderId: number): Promise<boolean> {
   const { data, error } = await createServiceClient().rpc("cancelar_reserva", { p_order_id: orderId });
   if (error) throw new Error(`No se pudo cancelar el pedido: ${error.message}`);
+  if (data) stockCambio();
   return Boolean(data);
 }

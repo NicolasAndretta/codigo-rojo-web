@@ -7,6 +7,7 @@
  */
 
 import { revalidatePath } from "next/cache";
+import { tiendaCambio } from "@/lib/tienda/cache";
 import { createClient } from "@/lib/supabase/server";
 import type { Database, DiscountScope, DiscountValueType } from "@/lib/types/database";
 
@@ -80,7 +81,7 @@ export async function createDiscount(
   }
 
   revalidatePath("/admin/descuentos");
-  revalidatePath("/catalogo");
+  tiendaCambio();
   return { ok: true };
 }
 
@@ -88,12 +89,12 @@ export async function setDiscountActive(id: number, next: boolean) {
   const supabase = await createClient();
   await supabase.from("discounts").update({ is_active: next }).eq("id", id);
   revalidatePath("/admin/descuentos");
-  revalidatePath("/catalogo");
+  tiendaCambio();
 }
 
 export async function deleteDiscount(id: number) {
   const supabase = await createClient();
   await supabase.from("discounts").delete().eq("id", id);
   revalidatePath("/admin/descuentos");
-  revalidatePath("/catalogo");
+  tiendaCambio();
 }

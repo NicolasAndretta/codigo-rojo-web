@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { tiendaCambio } from "@/lib/tienda/cache";
 import { esAdmin } from "@/lib/admin/sesion";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { ANUNCIO_MAX_LARGO, ANUNCIO_MAX_MENSAJES } from "@/lib/tienda/anuncio";
@@ -56,6 +57,7 @@ export async function guardarAnuncio(formData: FormData): Promise<ResultadoAnunc
 
   // La franja está en el layout de toda la tienda.
   revalidatePath("/", "layout");
+  tiendaCambio();
   revalidatePath("/admin/anuncio");
   return { ok: true };
 }
