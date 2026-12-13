@@ -24,7 +24,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     );
     const [{ data: categorias }, { data: productos }] = await Promise.all([
       supabase.from("categories").select("*"),
-      supabase.from("products").select("id, updated_at, category_id").eq("is_active", true),
+      supabase.from("products").select("slug, updated_at, category_id").eq("is_active", true),
     ]);
 
     // Solo las categorías con prendas: una página vacía no le sirve a nadie, y
@@ -37,7 +37,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       paginas.push({ url: `${SITE_URL}/catalogo?category=${c.slug}`, changeFrequency: "weekly", priority: 0.7 });
     }
     for (const p of productos ?? []) {
-      paginas.push({ url: `${SITE_URL}/producto/${p.id}`, lastModified: p.updated_at, changeFrequency: "weekly", priority: 0.8 });
+      paginas.push({ url: `${SITE_URL}/producto/${p.slug}`, lastModified: p.updated_at, changeFrequency: "weekly", priority: 0.8 });
     }
   } catch (err) {
     // Si la base no responde, mejor un sitemap corto que un error: Google vuelve a pasar.

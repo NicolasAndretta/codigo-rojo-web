@@ -72,6 +72,8 @@ export type Database = {
           images: string[];
           is_active: boolean;
           precio_transferencia: number | null;
+          /** La dirección de la ficha: /producto/<slug>. La pone la base (migración 017). */
+          slug: string;
           created_at: string;
           updated_at: string;
         };
@@ -84,6 +86,7 @@ export type Database = {
           images?: string[];
           is_active?: boolean;
           precio_transferencia?: number | null;
+          slug?: string;
           created_at?: string;
           updated_at?: string;
         };

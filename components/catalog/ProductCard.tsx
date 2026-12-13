@@ -20,7 +20,7 @@ export default function ProductCard({ product, price, transfer }: Props) {
 
   return (
     <Link
-      href={`/producto/${product.id}`}
+      href={`/producto/${product.slug}`}
       className="group relative flex flex-col overflow-hidden rounded-xl border border-neutral-800/80 bg-neutral-900/40 transition-all duration-300 hover:border-red-700/60 hover:shadow-[0_0_40px_-12px_rgba(220,38,38,0.45)]"
     >
       {/* Imagen */}

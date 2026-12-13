@@ -78,7 +78,7 @@ export async function guardarConfigPagos(formData: FormData) {
 
   revalidatePath("/admin/cobros");
   tiendaCambio();
-  revalidatePath("/producto/[id]", "page");
+  revalidatePath("/producto/[slug]", "page");
   revalidatePath("/checkout");
 }
 

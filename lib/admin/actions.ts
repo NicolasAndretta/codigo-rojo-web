@@ -171,7 +171,7 @@ export async function setProductStock(id: number, formData: FormData) {
   }
 
   revalidatePath(`/admin/productos/${id}`);
-  revalidatePath(`/producto/${id}`);
+  revalidatePath("/producto/[slug]", "page");
   tiendaCambio();
 }
 
@@ -283,7 +283,7 @@ export async function uploadProductImage(id: number, slot: number, formData: For
   }
 
   revalidatePath(`/admin/productos/${id}`);
-  revalidatePath(`/producto/${id}`);
+  revalidatePath("/producto/[slug]", "page");
   tiendaCambio();
 }
 
@@ -304,7 +304,7 @@ export async function removeProductImage(id: number, slot: number) {
   if (path) await supabase.storage.from("product-images").remove([path]);
 
   revalidatePath(`/admin/productos/${id}`);
-  revalidatePath(`/producto/${id}`);
+  revalidatePath("/producto/[slug]", "page");
   tiendaCambio();
 }
 
@@ -333,7 +333,7 @@ export async function moverFoto(id: number, desde: number, hacia: number) {
   if (error) return falloDeBase(error, "No se pudo cambiar el orden de las fotos");
 
   revalidatePath(`/admin/productos/${id}`);
-  revalidatePath(`/producto/${id}`);
+  revalidatePath("/producto/[slug]", "page");
   tiendaCambio();
 }
 
@@ -432,7 +432,7 @@ export async function borrarProducto(id: number): Promise<ResultadoBorrar> {
 
   revalidatePath("/admin/productos");
   tiendaCambio();
-  revalidatePath(`/producto/${id}`);
+  revalidatePath("/producto/[slug]", "page");
   return { ok: true };
 }
 

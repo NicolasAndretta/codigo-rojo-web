@@ -133,6 +133,8 @@ export function jsonLdTienda() {
 
 type ProductoParaGoogle = {
   id: number;
+  /** La dirección de la ficha: /producto/<slug>. */
+  slug: string;
   name: string;
   description: string | null;
   images: string[] | null;
@@ -148,7 +150,7 @@ type ProductoParaGoogle = {
  * descuento por medio de pago y Google pide no informarlo como precio.
  */
 export function jsonLdProducto(p: ProductoParaGoogle) {
-  const url = `${SITE_URL}/producto/${p.id}`;
+  const url = `${SITE_URL}/producto/${p.slug}`;
   const fotos = (p.images ?? []).filter(Boolean).map(absoluta);
   return {
     "@context": "https://schema.org",
